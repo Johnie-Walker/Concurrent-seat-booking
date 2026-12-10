@@ -1,0 +1,6 @@
+# Tools for running the tests and the race demo from your own machine.
+# The server's own dependencies are in backend/requirements.txt.
+pytest==8.3.4
+pytest-asyncio==0.25.0
+httpx==0.28.1
+websockets==14.1

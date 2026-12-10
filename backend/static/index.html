@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seat Booking</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5f6b7a; --border: #d9dee5;
+    --accent: #2f6fde; --accent-text: #ffffff;
+    --seat-free: #d8f0df; --seat-free-border: #3c9a5f;
+    --seat-held: #fde9c4; --seat-held-border: #c98a17;
+    --seat-booked: #e3e6ea; --seat-booked-border: #9aa3ad;
+    --seat-mine: #2f6fde; --danger: #c0392b;
+    --flash: #ffe066;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151a; --panel: #1b2027; --text: #e6e9ee; --muted: #9aa5b3; --border: #2e3540;
+      --accent: #5b8ff0; --accent-text: #0d1117;
+      --seat-free: #1d3a28; --seat-free-border: #4fb878;
+      --seat-held: #3d3018; --seat-held-border: #e0a53a;
+      --seat-booked: #2a2f37; --seat-booked-border: #555e6a;
+      --seat-mine: #6d9bf5; --danger: #ef6b5b; --flash: #7a6a1a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+           padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { font-size: 18px; margin: 0; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .pill.ok { border-color: var(--seat-free-border); color: var(--seat-free-border); }
+  .pill.bad { border-color: var(--danger); color: var(--danger); }
+  main { display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px 20px; max-width: 1300px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  section h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 3px; }
+  input, select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px;
+                  background: var(--bg); color: var(--text); font: inherit; }
+  button { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg);
+           color: var(--text); font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  #events li { list-style: none; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; cursor: pointer; }
+  #events li.active { border-color: var(--accent); }
+  #events { padding: 0; margin: 0; }
+  .stage { text-align: center; font-size: 12px; color: var(--muted); border-top: 3px solid var(--border); margin: 0 auto 14px; max-width: 70%; padding-top: 4px; }
+  #grid { overflow-x: auto; padding-bottom: 6px; }
+  .seat-row { display: flex; gap: 5px; margin-bottom: 5px; align-items: center; justify-content: center; min-width: max-content; }
+  .row-label { width: 18px; font-size: 12px; color: var(--muted); text-align: center; }
+  .seat { width: 30px; height: 28px; border-radius: 6px 6px 3px 3px; font-size: 10px; padding: 0;
+          border: 1.5px solid; transition: background .2s; }
+  .seat.available { background: var(--seat-free); border-color: var(--seat-free-border); }
+  .seat.held      { background: var(--seat-held); border-color: var(--seat-held-border); }
+  .seat.booked    { background: var(--seat-booked); border-color: var(--seat-booked-border); cursor: not-allowed; }
+  .seat.mine      { box-shadow: 0 0 0 2px var(--seat-mine); }
+  .seat.selected  { outline: 2px dashed var(--accent); outline-offset: 2px; }
+  .seat.flash     { animation: flash 0.9s; }
+  @keyframes flash { 0% { background: var(--flash); } }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 10px; justify-content: center; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; border: 1.5px solid; }
+  .lg-free::before { background: var(--seat-free); border-color: var(--seat-free-border) !important; }
+  .lg-held::before { background: var(--seat-held); border-color: var(--seat-held-border) !important; }
+  .lg-booked::before { background: var(--seat-booked); border-color: var(--seat-booked-border) !important; }
+  .lg-mine::before { background: transparent; border-color: var(--seat-mine) !important; }
+  #log { font: 12px/1.5 ui-monospace, Consolas, monospace; max-height: 220px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+  #log li { border-bottom: 1px dashed var(--border); padding: 3px 0; word-break: break-word; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+           padding: 9px 16px; border-radius: 8px; font-size: 14px; max-width: calc(100% - 32px); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Concurrent Seat Booking</h1>
+  <div class="row" style="margin:0">
+    <span id="ws-status" class="pill bad">live: offline</span>
+    <span id="replica" class="pill">replica: –</span>
+    <span id="whoami" class="pill">not logged in</span>
+  </div>
+</header>
+
+<main>
+  <div>
+    <section id="auth-panel">
+      <h2>Account</h2>
+      <form id="auth-form">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password (min 8 chars)</label>
+        <input id="password" type="password" autocomplete="current-password" required minlength="8">
+        <div class="row">
+          <button type="submit" class="primary" data-action="login">Log in</button>
+          <button type="submit" data-action="register">Register</button>
+        </div>
+      </form>
+      <p class="muted">Admin: admin@example.com / admin-password</p>
+    </section>
+
+    <section id="account-panel" class="hidden">
+      <h2>Account</h2>
+      <div id="account-email"></div>
+      <div class="row"><button id="logout">Log out</button><button id="my-bookings">My bookings</button></div>
+      <ul id="bookings-list" class="muted"></ul>
+    </section>
+
+    <section id="admin-panel" class="hidden">
+      <h2>Create event (admin)</h2>
+      <form id="event-form">
+        <label for="ev-name">Name</label>
+        <input id="ev-name" required value="Concert">
+        <div class="row" style="margin-top:0">
+          <div style="flex:1"><label for="ev-rows">Rows</label><input id="ev-rows" type="number" min="1" max="26" value="6"></div>
+          <div style="flex:1"><label for="ev-cols">Seats/row</label><input id="ev-cols" type="number" min="1" max="50" value="12"></div>
+        </div>
+        <div class="row"><button class="primary" type="submit">Create</button></div>
+      </form>
+    </section>
+
+    <section>
+      <h2>Events</h2>
+      <ul id="events"></ul>
+      <p id="no-events" class="muted hidden">No events yet. Log in as admin to create one.</p>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2 id="event-title">Select an event</h2>
+      <div class="stage">STAGE</div>
+      <div id="grid"></div>
+      <div class="legend">
+        <span class="lg-free">available</span><span class="lg-held">held</span>
+        <span class="lg-booked">booked</span><span class="lg-mine">yours</span>
+      </div>
+      <div class="row" style="justify-content:center">
+        <button id="hold-selected" class="primary" disabled>Hold selected</button>
+        <input id="auto-qty" type="number" min="1" max="10" value="2" style="width:64px" aria-label="Quantity">
+        <button id="hold-auto" disabled>Hold best available</button>
+        <button id="release" disabled>Release my holds</button>
+        <button id="book" class="primary" disabled>Book my holds</button>
+      </div>
+      <p class="muted" style="text-align:center">Click seats to select. Holds expire after 2 minutes. Open this page in two windows to watch updates arrive live.</p>
+    </section>
+
+    <section>
+      <h2>Live activity</h2>
+      <ul id="log"></ul>
+    </section>
+  </div>
+</main>
+
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  access: null, refresh: null, user: null,
+  eventId: null, seats: new Map(),  // seatId -> {id,row,number,label,status,version,mine}
+  selected: new Set(), ws: null, wsRetry: 0,
+};
+
+// ---------------------------------------------------------------- storage
+// Tokens are kept in localStorage for this demo. In production prefer an
+// httpOnly cookie for the refresh token (see docs/INTERVIEW_QA.md).
+function saveTokens() {
+  try {
+    if (state.access) localStorage.setItem("tokens", JSON.stringify({ a: state.access, r: state.refresh }));
+    else localStorage.removeItem("tokens");
+  } catch (_) {}
+}
+function loadTokens() {
+  try {
+    const t = JSON.parse(localStorage.getItem("tokens") || "null");
+    if (t) { state.access = t.a; state.refresh = t.r; }
+  } catch (_) {}
+}
+function decodeJwt(token) {
+  try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (_) { return null; }
+}
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return "k-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+}
+
+// ---------------------------------------------------------------- api
+let refreshing = null;
+async function refreshTokens() {
+  if (!state.refresh) return false;
+  // Share one in-flight refresh: two parallel refreshes with the same token
+  // would trip the server's reuse detection and log us out.
+  refreshing ??= fetch("/auth/refresh", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: state.refresh }),
+  }).then(async (r) => {
+    if (!r.ok) return false;
+    const t = await r.json();
+    state.access = t.access_token; state.refresh = t.refresh_token; saveTokens();
+    return true;
+  }).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function api(path, { method = "GET", body, headers = {}, retry = true } = {}) {
+  const h = { ...headers };
+  if (body !== undefined) h["Content-Type"] = "application/json";
+  if (state.access) h["Authorization"] = "Bearer " + state.access;
+  const res = await fetch(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const served = res.headers.get("X-Served-By");
+  if (served) $("replica").textContent = "last request: " + served;
+  if (res.status === 401 && retry && state.refresh && !path.startsWith("/auth/")) {
+    if (await refreshTokens()) return api(path, { method, body, headers, retry: false });
+    logout(false);
+  }
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  return { ok: res.ok, status: res.status, data, served };
+}
+
+function errText(r) {
+  const d = r.data && r.data.detail;
+  if (!d) return "HTTP " + r.status;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) return d.map((e) => e.msg).join("; ");
+  return d.message || JSON.stringify(d);
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+function logLine(msg) {
+  const li = document.createElement("li");
+  li.textContent = new Date().toLocaleTimeString() + "  " + msg;
+  $("log").prepend(li);
+  while ($("log").children.length > 100) $("log").lastChild.remove();
+}
+
+// ---------------------------------------------------------------- auth
+$("auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const action = e.submitter?.dataset.action || "login";
+  const creds = { email: $("email").value, password: $("password").value };
+  if (action === "register") {
+    const r = await api("/auth/register", { method: "POST", body: creds });
+    if (!r.ok) return toast("Register failed: " + errText(r));
+  }
+  const r = await api("/auth/login", { method: "POST", body: creds });
+  if (!r.ok) return toast("Login failed: " + errText(r));
+  state.access = r.data.access_token; state.refresh = r.data.refresh_token; saveTokens();
+  await afterLogin();
+});
+
+async function afterLogin() {
+  const claims = state.access && decodeJwt(state.access);
+  if (!claims) return renderAuth();
+  const me = await api("/auth/me");
+  if (!me.ok) { logout(false); return; }
+  state.user = me.data;
+  renderAuth();
+  if (state.eventId) loadSeats();
+}
+
+async function logout(callServer = true) {
+  if (callServer && state.refresh) await api("/auth/logout", { method: "POST", body: { refresh_token: state.refresh } });
+  state.access = state.refresh = state.user = null; saveTokens();
+  for (const s of state.seats.values()) s.mine = false;
+  state.selected.clear();
+  renderAuth(); renderGrid();
+}
+$("logout").addEventListener("click", () => logout(true));
+
+$("my-bookings").addEventListener("click", async () => {
+  const r = await api("/me/bookings");
+  const ul = $("bookings-list"); ul.innerHTML = "";
+  if (!r.ok) return toast(errText(r));
+  if (!r.data.length) { ul.innerHTML = "<li>No bookings yet</li>"; return; }
+  for (const b of r.data) {
+    const li = document.createElement("li");
+    li.textContent = `#${b.booking_id} ${b.event_name}: ${b.seats.join(", ")}`;
+    ul.appendChild(li);
+  }
+});
+
+function renderAuth() {
+  const loggedIn = !!state.user;
+  $("auth-panel").classList.toggle("hidden", loggedIn);
+  $("account-panel").classList.toggle("hidden", !loggedIn);
+  $("admin-panel").classList.toggle("hidden", !(loggedIn && state.user.role === "admin"));
+  $("whoami").textContent = loggedIn ? state.user.email : "not logged in";
+  $("account-email").textContent = loggedIn ? `${state.user.email} (${state.user.role})` : "";
+  updateButtons();
+}
+
+// ---------------------------------------------------------------- events
+$("event-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await api("/events", { method: "POST", body: {
+    name: $("ev-name").value, rows: +$("ev-rows").value, seats_per_row: +$("ev-cols").value } });
+  if (!r.ok) return toast("Create failed: " + errText(r));
+  toast("Event created");
+  await loadEvents();
+  selectEvent(r.data.id, r.data.name);
+});
+
+async function loadEvents() {
+  const r = await api("/events");
+  const ul = $("events"); ul.innerHTML = "";
+  $("no-events").classList.toggle("hidden", r.ok && r.data.length > 0);
+  if (!r.ok) return;
+  for (const ev of r.data) {
+    const li = document.createElement("li");
+    li.dataset.id = ev.id;
+    li.innerHTML = `<strong></strong><div class="muted"></div>`;
+    li.querySelector("strong").textContent = ev.name;
+    li.querySelector("div").textContent = `#${ev.id} · ${ev.available}/${ev.total_seats} available · ${ev.seats_sold} sold`;
+    li.classList.toggle("active", ev.id === state.eventId);
+    li.addEventListener("click", () => selectEvent(ev.id, ev.name));
+    ul.appendChild(li);
+  }
+}
+
+function selectEvent(id, name) {
+  state.eventId = id; state.selected.clear();
+  $("event-title").textContent = name + "  (#" + id + ")";
+  document.querySelectorAll("#events li").forEach((li) => li.classList.toggle("active", +li.dataset.id === id));
+  loadSeats();
+  connectWs();
+}
+
+async function loadSeats() {
+  if (!state.eventId) return;
+  const r = await api(`/events/${state.eventId}/seats`);
+  if (!r.ok) return toast(errText(r));
+  state.seats = new Map(r.data.seats.map((s) => [s.id, s]));
+  renderGrid();
+}
+
+// ---------------------------------------------------------------- seat grid
+function renderGrid() {
+  const grid = $("grid"); grid.innerHTML = "";
+  const rows = new Map();
+  for (const s of state.seats.values()) {
+    if (!rows.has(s.row)) rows.set(s.row, []);
+    rows.get(s.row).push(s);
+  }
+  for (const [rowLabel, seats] of [...rows.entries()].sort()) {
+    const rowEl = document.createElement("div"); rowEl.className = "seat-row";
+    const lab = document.createElement("span"); lab.className = "row-label"; lab.textContent = rowLabel;
+    rowEl.appendChild(lab);
+    seats.sort((a, b) => a.number - b.number);
+    for (const s of seats) {
+      const b = document.createElement("button");
+      b.id = "seat-" + s.id; b.textContent = s.number; b.title = `${s.label}: ${s.status}`;
+      b.addEventListener("click", () => toggleSeat(s.id));
+      paintSeat(b, s);
+      rowEl.appendChild(b);
+    }
+    grid.appendChild(rowEl);
+  }
+  updateButtons();
+}
+
+function paintSeat(el, s) {
+  el.className = "seat " + s.status + (s.mine ? " mine" : "") + (state.selected.has(s.id) ? " selected" : "");
+  el.title = `${s.label}: ${s.status}${s.mine ? " (yours)" : ""}`;
+  el.setAttribute("aria-label", el.title);
+}
+
+function toggleSeat(id) {
+  const s = state.seats.get(id);
+  if (!s || s.status === "booked") return;
+  state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
+  paintSeat($("seat-" + id), s);
+  updateButtons();
+}
+
+function applySeatUpdate(seat, { flash = true, mine } = {}) {
+  const cur = state.seats.get(seat.id);
+  if (!cur) return;
+  // Ignore stale messages: only apply if the version moved forward.
+  if (seat.version < cur.version) return;
+  cur.status = seat.status; cur.version = seat.version;
+  // Broadcasts don't say who owns a seat; our own API responses do.
+  if (mine !== undefined) cur.mine = mine;
+  else if (seat.status === "available") cur.mine = false;
+  if (seat.status === "booked") state.selected.delete(seat.id);
+  const el = $("seat-" + seat.id);
+  if (el) {
+    paintSeat(el, cur);
+    if (flash) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+  }
+}
+
+function mySeats(status) {
+  return [...state.seats.values()].filter((s) => s.mine && s.status === status).map((s) => s.id);
+}
+
+function updateButtons() {
+  const authed = !!state.user && !!state.eventId;
+  $("hold-selected").disabled = !authed || state.selected.size === 0;
+  $("hold-auto").disabled = !authed;
+  $("release").disabled = !authed || mySeats("held").length === 0;
+  $("book").disabled = !authed || mySeats("held").length === 0;
+}
+
+// ---------------------------------------------------------------- actions
+$("hold-selected").addEventListener("click", async () => {
+  const r = await api(`/events/${state.eventId}/holds`, { method: "POST", body: { seat_ids: [...state.selected] } });
+  if (!r.ok) return toast("Hold failed: " + errText(r));
+  state.selected.clear();
+  r.data.seats.forEach((s) => applySeatUpdate(s, { flash: false, mine: true }));
+  toast(`Held ${r.data.seats.map((s) => s.label).join(", ")} (served by ${r.served})`);
+  updateButtons();
+});
+
+$("hold-auto").addEventListener("click", async () => {
+  const r = await api(`/events/${state.eventId}/holds/auto`, { method: "POST", body: { quantity: +$("auto-qty").value } });
+  if (!r.ok) return toast("No seats available: " + errText(r));
+  r.data.seats.forEach((s) => applySeatUpdate(s, { flash: false, mine: true }));
+  toast(`Held ${r.data.seats.map((s) => s.label).join(", ")} (served by ${r.served})`);
+  updateButtons();
+});
+
+$("release").addEventListener("click", async () => {
+  const r = await api(`/events/${state.eventId}/holds/release`, { method: "POST", body: { seat_ids: mySeats("held") } });
+  if (!r.ok) return toast(errText(r));
+  r.data.released.forEach((s) => applySeatUpdate(s, { flash: false, mine: false }));
+  updateButtons();
+});
+
+$("book").addEventListener("click", async () => {
+  // One idempotency key per click. If the request is retried (e.g. the
+  // network dropped), the same key guarantees we can't book twice.
+  const key = uuid();
+  const r = await api(`/events/${state.eventId}/bookings`, {
+    method: "POST", body: { seat_ids: mySeats("held") }, headers: { "Idempotency-Key": key } });
+  if (!r.ok) { toast("Booking failed: " + errText(r)); return loadSeats(); }
+  r.data.seats.forEach((s) => applySeatUpdate(s, { flash: false, mine: true }));
+  toast(`Booked ${r.data.seats.map((s) => s.label).join(", ")} · booking #${r.data.booking_id}`);
+  updateButtons(); loadEvents();
+});
+
+// ---------------------------------------------------------------- websocket
+function connectWs() {
+  if (state.ws) { state.ws.onclose = null; state.ws.close(); }
+  const eventId = state.eventId;
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/events/${eventId}`);
+  state.ws = ws;
+  ws.onopen = () => { state.wsRetry = 0; setWs(true); };
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.type === "snapshot") {
+      $("ws-status").textContent = "live via " + msg.replica;
+      logLine(`connected to ${msg.replica}; snapshot of ${msg.seats.length} seats`);
+      msg.seats.forEach((s) => applySeatUpdate(s, { flash: false }));
+    } else if (msg.type === "seat_update") {
+      logLine(`${msg.seats.map((s) => s.label + "→" + s.status).join(", ")}  (from ${msg.origin_replica})`);
+      msg.seats.forEach((s) => applySeatUpdate(s));
+    }
+    updateButtons();
+  };
+  ws.onclose = () => {
+    setWs(false);
+    if (state.eventId !== eventId) return;
+    const delay = Math.min(1000 * 2 ** state.wsRetry++, 10000);
+    setTimeout(() => { if (state.eventId === eventId) { loadSeats(); connectWs(); } }, delay);
+  };
+}
+function setWs(on) {
+  const el = $("ws-status");
+  el.classList.toggle("ok", on); el.classList.toggle("bad", !on);
+  if (!on) el.textContent = "live: reconnecting…";
+}
+
+// ---------------------------------------------------------------- boot
+loadTokens();
+afterLogin();
+loadEvents();
+setInterval(loadEvents, 15000);
+</script>
+</body>
+</html>
